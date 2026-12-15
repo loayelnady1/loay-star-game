@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="سواق الأتوبيس">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.svg">
+<title>سواق الأتوبيس برو</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:system-ui,sans-serif;background:#07111f;color:#fff;overflow:hidden;height:100dvh}
+#wrap{max-width:520px;margin:auto;height:100%;display:flex;flex-direction:column}
+header{padding:10px 14px;display:flex;justify-content:space-between;align-items:center;background:#0d1d33}
+h1{font-size:19px;margin:0}.stats{font-size:14px;text-align:left;line-height:1.5}
+#game{flex:1;width:100%;display:block;touch-action:none}
+#controls{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:8px;padding:10px;background:#0d1d33}
+button{border:0;border-radius:14px;padding:16px 4px;font-size:22px;font-weight:800;background:#ffd166;color:#111;touch-action:manipulation}
+button:active{transform:scale(.96)}
+#overlay{position:fixed;inset:0;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;padding:20px;z-index:5}
+.card{background:#10243f;border-radius:22px;padding:24px;text-align:center;max-width:420px;width:100%}
+.card h2{margin-top:0;font-size:30px}.card p{line-height:1.8;color:#dbeafe}
+.card button{width:100%;margin-top:10px}
+.small{font-size:13px!important;color:#93c5fd!important}
+</style>
+</head>
+<body>
+<div id="wrap">
+<header><h1>🚌 سواق الأتوبيس برو</h1><div class="stats" id="stats"></div></header>
+<canvas id="game"></canvas>
+<div id="controls">
+<button id="right">➡️</button><button id="horn">📣</button><button id="nitro">🔥</button><button id="left">⬅️</button>
+</div>
+</div>
+<div id="overlay"><div class="card">
+<h2>🚌 سواق الأتوبيس</h2>
+<p>حرّك الأتوبيس بين الحارات، لمّ الركاب من المحطات، وعدّي العربيات من غير ما تخبط. كل ما تتقدم السرعة والمستوى بيزيدوا.</p>
+<p class="small">للتثبيت على الآيفون: افتح اللينك في Safari، دوس مشاركة، وبعدين «إضافة إلى الشاشة الرئيسية».</p>
+<button id="start">ابدأ اللعب ▶️</button>
+</div></div>
+<script>
+const cv=document.getElementById('game'),ctx=cv.getContext('2d');
+let W,H,roadX,roadW,laneW;
+function resize(){W=cv.clientWidth;H=cv.clientHeight;cv.width=W*devicePixelRatio;cv.height=H*devicePixelRatio;ctx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);roadW=Math.min(W*.86,430);roadX=(W-roadW)/2;laneW=roadW/4;}
+addEventListener('resize',resize);
+let lane=1,targetLane=1,score=0,passengers=0,level=1,speed=5,lives=3,playing=false,frame=0,shake=0,nitro=0;
+let cars=[],stops=[],particles=[];
+const carColors=['#ef4444','#3b82f6','#22c55e','#a855f7','#f97316','#eab308'];
+function laneCenter(l){return roadX+laneW*(l+.5);}
+function spawn(){
+ if(frame%Math.max(34,76-level*5)===0){
+   const l=Math.floor(Math.random()*4);
+   cars.push({lane:l,y:-90,color:carColors[Math.floor(Math.random()*carColors.length)],speed:2+Math.random()*2});
+ }
+ if(frame%260===120)stops.push({y:-70,people:1+Math.floor(Math.random()*4)});
+}
+function drawVehicle(x,y,w,h,color,isBus){
+ ctx.save();ctx.translate(x,y);
+ ctx.fillStyle='rgba(0,0,0,.35)';roundRect(-w/2+4,-h/2+7,w,h,14);ctx.fill();
+ ctx.fillStyle=color;roundRect(-w/2,-h/2,w,h,14);ctx.fill();
+ ctx.fillStyle='#bae6fd';roundRect(-w/2+7,-h/2+12,w-14,h*.22,8);ctx.fill();
+ ctx.fillStyle='rgba(255,255,255,.75)';
+ const rows=isBus?4:2;
+ for(let i=0;i<rows;i++)for(const sx of[-1,1]){roundRect(sx*w/2-(sx>0?13:3),-h/2+42+i*(h*.16),10,h*.11,4);ctx.fill();}
+ ctx.fillStyle='#111827';
+ for(const sx of[-1,1])for(const sy of[-1,1]){roundRect(sx*w/2-5,sy*h/2-(sy>0?28:8),10,22,5);ctx.fill();}
+ ctx.fillStyle='#fef08a';
+ for(const sx of[-1,1]){ctx.beginPath();ctx.arc(sx*(w/2-12),-h/2+8,5,0,7);ctx.fill();}
+ if(isBus){ctx.fillStyle='#fff';ctx.font='bold 15px system-ui';ctx.textAlign='center';ctx.fillText('BUS',0,h/2-12);}
+ ctx.restore();
+}
+function roundRect(x,y,w,h,r){ctx.beginPath();ctx.roundRect(x,y,w,h,r);}
+function draw(){
+ ctx.clearRect(0,0,W,H);
+ ctx.fillStyle='#14532d';ctx.fillRect(0,0,W,H);
+ // trees / city dots
+ ctx.fillStyle='#166534';
+ for(let y=-40;y<H+40;y+=74){ctx.beginPath();ctx.arc(roadX-24,y+(frame*speed%74),17,0,7);ctx.arc(roadX+roadW+24,y+36+(frame*speed%74),17,0,7);ctx.fill();}
+ ctx.fillStyle='#1f2937';ctx.fillRect(roadX,0,roadW,H);
+ ctx.fillStyle='#f8fafc';ctx.fillRect(roadX+4,0,4,H);ctx.fillRect(roadX+roadW-8,0,4,H);
+ ctx.fillStyle='#fde68a';
+ for(let l=1;l<4;l++)for(let y=-50;y<H;y+=72)ctx.fillRect(roadX+laneW*l-2,y+(frame*speed%72),4,38);
+ // stops
+ for(const s of stops){
+   ctx.fillStyle='#0ea5e9';roundRect(roadX+roadW+8,s.y-34,54,68,10);ctx.fill();
+   ctx.fillStyle='#fff';ctx.font='22px system-ui';ctx.textAlign='center';ctx.fillText('🚏',roadX+roadW+35,s.y-4);
+   ctx.font='bold 15px system-ui';ctx.fillText('×'+s.people,roadX+roadW+35,s.y+22);
+ }
+ for(const c of cars)drawVehicle(laneCenter(c.lane),c.y,laneW*.62,92,c.color,false);
+ const busX=laneCenter(lane)+(shake?Math.random()*8-4:0),busY=H-118;
+ if(nitro>0){ctx.font='34px system-ui';ctx.textAlign='center';ctx.fillText('🔥',busX,busY+86);}
+ drawVehicle(busX,busY,laneW*.7,126,'#f59e0b',true);
+ for(const p of particles){ctx.globalAlpha=p.life/30;ctx.font='20px system-ui';ctx.fillText(p.text,p.x,p.y);ctx.globalAlpha=1;}
+ document.getElementById('stats').innerHTML=`النقط: <b>${score}</b><br>ركاب: ${passengers} | مستوى: ${level}<br>قلوب: ${'❤️'.repeat(lives)}`;
+}
+function update(){
+ if(!playing)return;
+ frame++;spawn();
+ lane+=(targetLane-lane)*.18;
+ const curSpeed=speed+(nitro>0?4:0);if(nitro>0)nitro--;
+ score+=nitro>0?2:1;
+ if(score>level*900){level++;speed=Math.min(13,speed+.8);particles.push({x:W/2,y:90,text:'مستوى '+level+' 🎉',life:70});}
+ const busY=H-118;
+ cars=cars.filter(c=>{
+   c.y+=curSpeed-c.speed+2;
+   if(Math.abs(c.y-busY)<96&&Math.abs(laneCenter(c.lane)-laneCenter(lane))<laneW*.58){
+     lives--;shake=18;beep(130,.25);particles.push({x:laneCenter(lane),y:busY-80,text:'خبطت! 💥',life:55});
+     if(lives<=0)gameOver();
+     return false;
+   }
+   if(c.y>H+100){score+=25;return false;}
+   return true;
+ });
+ stops=stops.filter(s=>{
+   s.y+=curSpeed;
+   if(Math.abs(s.y-busY)<70&&targetLane===3){
+     passengers+=s.people;score+=s.people*50;beep(880,.12);
+     particles.push({x:laneCenter(3),y:busY-86,text:'+'+s.people+' راكب 🧍',life:60});
+     return false;
+   }
+   return s.y<H+90;
+ });
+ particles=particles.filter(p=>{p.y-=1;p.life--;return p.life>0;});
+ if(shake>0)shake--;
+ draw();requestAnimationFrame(update);
+}
+function gameOver(){
+ playing=false;
+ const best=Math.max(score,+(localStorage.getItem('busBest')||0));localStorage.setItem('busBest',best);
+ document.querySelector('#overlay .card').innerHTML=`<h2>خلصت اللعبة 🚌</h2><p>نقطك: <b>${score}</b><br>ركاب لمّيتهم: ${passengers}<br>وصلت لمستوى: ${level}<br>أحسن نتيجة: ${best}</p><button onclick="location.reload()">العب تاني 🔄</button>`;
+ document.getElementById('overlay').style.display='flex';
+}
+let audio;
+function beep(freq,dur){
+ try{audio=audio||new(window.AudioContext||window.webkitAudioContext)();
+ const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=freq;o.type='square';
+ g.gain.setValueAtTime(.08,audio.currentTime);g.gain.exponentialRampToValueAtTime(.001,audio.currentTime+dur);
+ o.connect(g).connect(audio.destination);o.start();o.stop(audio.currentTime+dur);}catch(e){}
+}
+function move(d){targetLane=Math.max(0,Math.min(3,targetLane+d));}
+document.getElementById('left').onclick=()=>move(-1);
+document.getElementById('right').onclick=()=>move(1);
+document.getElementById('nitro').onclick=()=>{nitro=130;beep(520,.15);};
+document.getElementById('horn').onclick=()=>beep(220,.35);
+addEventListener('keydown',e=>{
+ if(e.key==='ArrowLeft')move(-1);if(e.key==='ArrowRight')move(1);
+ if(e.key===' '){nitro=130;e.preventDefault();}
+});
+let touchX=null;
+cv.addEventListener('touchstart',e=>touchX=e.touches[0].clientX,{passive:true});
+cv.addEventListener('touchend',e=>{
+ if(touchX===null)return;const dx=e.changedTouches[0].clientX-touchX;
+ if(Math.abs(dx)>24)move(dx>0?1:-1);touchX=null;
+},{passive:true});
+document.getElementById('start').onclick=()=>{
+ document.getElementById('overlay').style.display='none';playing=true;resize();draw();requestAnimationFrame(update);
+};
+resize();draw();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
