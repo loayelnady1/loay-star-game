@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>لعبة صيد النجوم</title>
+<style>
+  body{font-family:system-ui,sans-serif;background:#0b1026;color:#fff;text-align:center;margin:0;padding:20px}
+  #board{position:relative;width:min(92vw,520px);height:min(70vh,520px);margin:16px auto;background:linear-gradient(#141b3d,#0b1026);border:2px solid #39406e;border-radius:18px;overflow:hidden;touch-action:manipulation}
+  .star{position:absolute;font-size:42px;cursor:pointer;user-select:none;transform:translate(-50%,-50%);transition:transform .1s}
+  .star:active{transform:translate(-50%,-50%) scale(1.3)}
+  button{background:#ffd166;border:0;border-radius:12px;padding:12px 26px;font-size:18px;font-weight:700;cursor:pointer}
+  .stats{font-size:20px;display:flex;gap:24px;justify-content:center}
+</style>
+</head>
+<body>
+<h1>⭐ صيد النجوم ⭐</h1>
+<p>دوس على النجوم بسرعة قبل ما الوقت يخلص. كل نجمة بنقطة، والنجمة الذهبية الكبيرة بـ 5 نقط.</p>
+<div class="stats"><span>النقط: <b id="score">0</b></span><span>الوقت: <b id="time">30</b></span><span>الأعلى: <b id="best">0</b></span></div>
+<div id="board"></div>
+<button id="start">ابدأ اللعب</button>
+<p id="msg"></p>
+<script>
+const board=document.getElementById('board'),scoreEl=document.getElementById('score'),timeEl=document.getElementById('time'),bestEl=document.getElementById('best'),msg=document.getElementById('msg');
+let score=0,time=30,timer=null,spawn=null,best=+localStorage.getItem('starBest')||0;
+bestEl.textContent=best;
+function makeStar(){
+  const s=document.createElement('div');const gold=Math.random()<0.15;
+  s.className='star';s.textContent=gold?'🌟':'⭐';s.style.fontSize=gold?'58px':'42px';
+  s.style.left=(8+Math.random()*84)+'%';s.style.top=(8+Math.random()*84)+'%';
+  s.onclick=()=>{score+=gold?5:1;scoreEl.textContent=score;s.remove();};
+  board.appendChild(s);setTimeout(()=>s.remove(),1200);
+}
+document.getElementById('start').onclick=()=>{
+  clearInterval(timer);clearInterval(spawn);board.innerHTML='';score=0;time=30;
+  scoreEl.textContent=0;timeEl.textContent=time;msg.textContent='';
+  spawn=setInterval(makeStar,450);makeStar();
+  timer=setInterval(()=>{time--;timeEl.textContent=time;
+    if(time<=0){clearInterval(timer);clearInterval(spawn);board.innerHTML='';
+      if(score>best){best=score;localStorage.setItem('starBest',best);bestEl.textContent=best;}
+      msg.textContent='خلص الوقت! نقطك: '+score+' 🎉';}},1000);
+};
+</script>
+</body>
+</html>
