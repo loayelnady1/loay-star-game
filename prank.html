@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>اضغط هنا لمعرفة سر</title>
+<style>
+ body{font-family:system-ui,sans-serif;background:#fff8e1;text-align:center;margin:0;overflow:hidden;height:100vh}
+ #btn{position:absolute;left:50%;top:45%;transform:translate(-50%,-50%);background:#222;color:#fff;border:0;border-radius:16px;padding:18px 28px;font-size:24px;font-weight:800;cursor:pointer;transition:left .15s,top .15s;touch-action:manipulation}
+ #secret{display:none;position:absolute;inset:0;align-items:center;justify-content:center;flex-direction:column}
+ #secret h1{color:red;font-size:min(18vw,90px);margin:0}
+ #secret .monkey{font-size:min(35vw,180px)}
+</style>
+</head>
+<body>
+<button id="btn">اضغط هنا لمعرفة سر</button>
+<div id="secret"><div class="monkey">🐒</div><h1>طيزك حمرا</h1></div>
+<script>
+const btn=document.getElementById('btn'),secret=document.getElementById('secret');
+let tries=0;
+function runAway(){
+  tries++;
+  if(tries>7)return;
+  btn.style.left=(15+Math.random()*70)+'vw';
+  btn.style.top=(15+Math.random()*70)+'vh';
+}
+btn.addEventListener('mouseenter',runAway);
+btn.addEventListener('touchstart',e=>{if(tries<=7){e.preventDefault();runAway();}},{passive:false});
+btn.addEventListener('click',()=>{
+  if(tries<=7){runAway();return;}
+  btn.style.display='none';secret.style.display='flex';
+});
+</script>
+</body>
+</html>
