@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>أكمل الكلمة - لعبة ضد بعض</title>
+<script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+<style>
+ body{font-family:system-ui,sans-serif;background:#1a1033;color:#fff;text-align:center;margin:0;padding:16px}
+ input{padding:12px;border-radius:10px;border:0;font-size:17px;margin:4px;max-width:42vw}
+ button{background:#ffd166;border:0;border-radius:12px;padding:12px 22px;font-size:17px;font-weight:800;cursor:pointer;margin:5px}
+ .choice{display:block;width:min(92vw,460px);margin:10px auto;background:#2b1b57;color:#fff;font-size:21px;padding:16px}
+ .choice.right{background:#0a7d3b}.choice.wrong{background:#b00020}
+ #players{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin:10px}
+ .p{background:#2b1b57;border-radius:12px;padding:8px 14px}
+ #q{font-size:min(8vw,34px);font-weight:800;margin:22px 0}
+</style>
+</head>
+<body>
+<h1>😂 أكمل الكلمة</h1>
+<p>اتنين أو أكتر يدخلوا نفس اللينك ونفس كود الغرفة ويلعبوا ضد بعض. اختار الكلمة الصح بسرعة.</p>
+<input id="name" placeholder="اسمك">
+<input id="room" placeholder="كود الغرفة" value="loay">
+<button id="join">ادخل اللعبة</button>
+<p id="status"></p>
+<div id="players"></div>
+<div id="q">ادخل اللعبة الأول</div>
+<div id="choices"></div>
+<p id="msg"></p>
+<button id="next" style="display:none">السؤال اللي بعده ⏭️</button>
+<script>
+const QUESTIONS=[
+["الخيارة في السلطة، في التلاجة، في ____",["طيزك","الطبق","السوق"],0],
+["الموزة بتتقشر وتتاكل، ولو وقعت على قشرتها ____",["تزحلق","تنام","تطير"],0],
+["البيض في الطاسة، والفرخة بتبيض، وانت ____",["بيض","نايم","جري"],0],
+["الطماطم حمرا، والفلفل حامي، ووشك ____",["أحمر","أزرق","أخضر"],0],
+["البطيخة كبيرة، وقلبها أحمر، وبطنك ____",["كبيرة","صغيرة","فاضية"],0],
+["العيش سخن، والجبنة سايحة، ودماغك ____",["سخنة","باردة","نايمة"],0],
+["الليمونة حامضة، والعصير منعش، ووشك ____",["مكشر","بيضحك","نايم"],0],
+["البصلة بتخليك تعيط، والتوم ريحته قوية، وانت ____",["ريحتك وحشة","عطرك حلو","نضيف"],0],
+["الكوسة في المحشي، والبتنجان مقلي، وانت ____",["محشي","مقلي","مسلوق"],0],
+["الجزر بيقوي النظر، والأرنب بيحبه، وانت ____",["أرنب","أسد","فيل"],0],
+["العنب حلو، والزبيب ناشف، ودماغك ____",["ناشفة","طرية","فاضية"],0],
+["التفاحة وقعت من الشجرة، ونيوتن اكتشف الجاذبية، وانت ____",["وقعت","طيرت","نمت"],0],
+["البرتقالة بتتعصر، والعصير بيتصفى، وانت ____",["معصور","مبسوط","شبعة"],0],
+["الفراولة حمرا وحلوة، والكريز صغير، وانت ____",["حلو","مر","حامض"],0],
+["المانجة ملكة الفاكهة، وعصيرها تقيل، وبطنك ____",["تقيلة","خفيفة","فاضية"],0],
+["الخس أخضر، والجرجير حامي، وانت ____",["أخضر","أحمر","أصفر"],0],
+["الفجل أبيض وحامي، واللفت مخلل، وانت ____",["مخلل","طازة","حلو"],0],
+["البطاطس بتتقلي، والشيبسي بيقرمش، وانت ____",["مقرمش","طري","نايم"],0],
+["الدرة بتتشوي، والفشار بيفرقع، ودماغك ____",["بتفرقع","هادية","نايمة"],0],
+["الفول بيتدمس، والطعمية بتتقلي، وبطنك ____",["منفوخة","فاضية","هادية"],0],
+["العدس شوربة، والكشري خلطة، وانت ____",["خلطة","صافي","هادي"],0],
+["الرز أبيض، والمكرونة بتتسلق، وانت ____",["مسلوق","مقلي","مشوي"],0],
+["اللحمة بتتشوي، والفراخ بتتحمر، وانت ____",["متحمر","ني","مسلوق"],0],
+["السمكة بتعوم، والجمبري بيتنضف، وانت ____",["ريحتك زفرة","ريحتك حلوة","نضيف"],0],
+["البيضة بتتكسر، والقشرة بتترمي، ودماغك ____",["مكسرة","سليمة","فاضية"],0],
+["اللبن أبيض، والزبادي حامض، ووشك ____",["أبيض","أسود","أحمر"],0],
+["العسل حلو، والنحل بيلسع، وانت ____",["ملسوع","حلو","نايم"],0],
+["السكر بيدوب، والشاي بيتحلى، وانت ____",["دايب","ناشف","مر"],0],
+["القهوة مرة، والنسكافيه سريع، وانت ____",["مر","حلو","نايم"],0],
+["الشوكولاتة بتسيح، والآيس كريم بيبرد، وقلبك ____",["سايح","حجر","بارد"],0]
+];
+const $=id=>document.getElementById(id);
+const me=Math.random().toString(36).slice(2,9);
+let client=null,score=0,room='',myName='',players={},idx=0,answered=false;
+function render(){
+ $('players').innerHTML=Object.values(players).sort((a,b)=>b.score-a.score)
+  .map(p=>`<div class="p">${p.id===me?'🟢':'⚪'} ${p.name}: <b>${p.score}</b></div>`).join('');
+}
+function publish(){
+ if(client)client.publish(`loayquiz/${room}/players/${me}`,JSON.stringify({id:me,name:myName,score,ts:Date.now()}),{retain:true});
+}
+function show(){
+ answered=false;$('next').style.display='none';$('msg').textContent='';
+ const [q,choices,correct]=QUESTIONS[idx%QUESTIONS.length];
+ $('q').textContent=(idx+1)+'. '+q;
+ $('choices').innerHTML='';
+ choices.forEach((ch,i)=>{
+   const b=document.createElement('button');b.className='choice';b.textContent=ch;
+   b.onclick=()=>{
+     if(answered)return;answered=true;
+     if(i===correct){b.classList.add('right');score+=10;$('msg').textContent='صح يا وحش 😂 +10';}
+     else{b.classList.add('wrong');$('msg').textContent='غلط! الصح: '+choices[correct];}
+     players[me]={id:me,name:myName,score};render();publish();
+     $('next').style.display='inline-block';
+   };
+   $('choices').appendChild(b);
+ });
+}
+$('next').onclick=()=>{idx++;show();};
+$('join').onclick=()=>{
+ myName=$('name').value.trim()||'لاعب';
+ room=($('room').value.trim()||'loay').replace(/[^a-zA-Z0-9_-]/g,'');
+ $('status').textContent='بيتصل...';
+ client=mqtt.connect('wss://broker.hivemq.com:8884/mqtt');
+ client.on('connect',()=>{
+   $('status').textContent='متصل في غرفة: '+room+' ✅ ابعت نفس اللينك وكود الغرفة للي هيلعب ضدك';
+   client.subscribe(`loayquiz/${room}/players/+`);
+   players[me]={id:me,name:myName,score};render();publish();setInterval(publish,4000);show();
+ });
+ client.on('message',(topic,payload)=>{
+   try{const p=JSON.parse(payload.toString());
+     if(Date.now()-p.ts<15000)players[p.id]=p;else delete players[p.id];render();}catch(e){}
+ });
+};
+</script>
+</body>
+</html>
